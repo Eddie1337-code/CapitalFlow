@@ -18,6 +18,7 @@
     .content-grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(260px,.65fr);gap:9px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:9px;overflow:hidden}.panel-head{height:49px;padding:12px 14px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}.panel-title{font-weight:720;font-size:13px}.range{border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:6px;padding:5px 8px;cursor:pointer}.range.active{color:white;background:#202b3b}
     #chart{display:block;width:100%;height:310px}.chart-message{height:310px;display:flex;align-items:center;justify-content:center;color:var(--muted)}
     .drilldown{height:310px;overflow:auto;padding:8px 10px}.drill-item{display:grid;grid-template-columns:minmax(120px,1fr) auto auto;gap:10px;align-items:center;border-bottom:1px solid #1b2431;padding:9px 5px;cursor:pointer}.drill-item:last-child{border-bottom:0}.drill-name{font-weight:700}.drill-sub{font-size:11px;color:var(--muted);margin-top:3px}.drill-value{font-variant-numeric:tabular-nums;text-align:right}.drill-change{text-align:right;font-size:12px}
+    .drill-sub{display:flex;align-items:center;gap:7px}.spark{width:72px;height:20px;display:block}
     .table-panel{margin-top:9px}.table-wrap{max-height:390px;overflow:auto}table{width:100%;border-collapse:collapse}th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th{position:sticky;top:0;background:#151c27;color:#8d9bb0;font-size:11px;text-transform:uppercase}th:nth-child(1),th:nth-child(2),td:nth-child(1),td:nth-child(2){text-align:left}tbody tr{cursor:pointer}tbody tr:hover{background:#151c27}
     @media(max-width:1150px){.market-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.content-grid{grid-template-columns:1fr}}
     @media(max-width:760px){.shell{grid-template-columns:1fr}aside{display:none}main{padding:12px}.market-grid{grid-template-columns:1fr 1fr}.content-grid{grid-template-columns:1fr}}
@@ -113,7 +114,7 @@
     document.querySelector("#drillTitle").textContent=state.market==="equity"?"Major Stock Markets":state.market==="equity_sector"?"5 Major Stock Sectors":state.market==="crypto"?"Top 20 Coins":"Market Split";
     document.querySelector("#drilldown").innerHTML=drill.map(r=>`
       <div class="drill-item" data-instrument="${r.instrument}" data-type="${r.asset_type}" data-market="${r.market}">
-        <div><div class="drill-name">${r.instrument}</div><div class="drill-sub">${r.market}</div></div>
+        <div><div class="drill-name">${r.instrument}</div><div class="drill-sub"><span>${r.market}</span>${makeSpark(r)}</div></div>
         <div class="drill-value">${r.market_value_usd==null?"Proxy":money(r.market_value_usd)}</div>
         <div class="drill-change ${r.change_1d>=0?"positive":"negative"}">${pct(r.change_1d)}</div>
       </div>`).join("");
@@ -131,6 +132,20 @@
       return uniqueLatest(rows).slice(0,20);
     }
     return rows.slice(0,20);
+  }
+  function makeSpark(row){
+    const history=state.rows
+      .filter(r=>r.asset_type===row.asset_type&&r.instrument===row.instrument)
+      .sort((a,b)=>a.observed_at.localeCompare(b.observed_at))
+      .map(r=>r.price_usd)
+      .filter(v=>v!=null&&Number.isFinite(v));
+    if(history.length<2)return "";
+    const w=72,h=20,min=Math.min(...history),max=Math.max(...history),range=max-min||1;
+    const x=i=>i/(history.length-1)*(w-2)+1;
+    const y=v=>2+(max-v)/range*(h-4);
+    const line=history.map((v,i)=>`${i?"L":"M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+    const color=history.at(-1)>=history[0]?"#45d69b":"#ff7077";
+    return `<svg class="spark" viewBox="0 0 ${w} ${h}" aria-hidden="true"><path d="${line}" fill="none" stroke="${color}" stroke-width="1.5"/></svg>`;
   }
   async function selectInstrument(row){
     state.instrument=row;

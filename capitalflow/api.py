@@ -83,38 +83,17 @@ def observations(
     params.append(limit)
 
     with connect() as connection:
-        if not asset_type and not market:
-            rows = connection.execute(
-                f"""
-                SELECT o.observed_at, o.asset_type, o.market, o.instrument, o.market_value_usd,
-                       o.net_flow_usd, o.price_usd, o.price_change_1d, o.source, o.quality, o.sector
-                FROM observations o
-                JOIN (
-                    SELECT instrument, asset_type, market, MAX(observed_at) AS observed_at
-                    FROM observations
-                    GROUP BY instrument, asset_type, market
-                ) latest
-                  ON latest.instrument = o.instrument
-                 AND latest.asset_type = o.asset_type
-                 AND latest.market = o.market
-                 AND latest.observed_at = o.observed_at
-                ORDER BY o.observed_at DESC
-                LIMIT ?
-                """,
-                (limit,),
-            ).fetchall()
-        else:
-            rows = connection.execute(
-                f"""
-                SELECT observed_at, asset_type, market, instrument, market_value_usd,
-                       net_flow_usd, price_usd, price_change_1d, source, quality, sector
-                FROM observations
-                {where}
-                ORDER BY observed_at DESC
-                LIMIT ?
-                """,
-                params,
-            ).fetchall()
+        rows = connection.execute(
+            f"""
+            SELECT observed_at, asset_type, market, instrument, market_value_usd,
+                   net_flow_usd, price_usd, price_change_1d, source, quality, sector
+            FROM observations
+            {where}
+            ORDER BY observed_at DESC
+            LIMIT ?
+            """,
+            params,
+        ).fetchall()
     return [dict(row) for row in rows]
 
 
