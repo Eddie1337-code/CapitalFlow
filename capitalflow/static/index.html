@@ -3,69 +3,199 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CapitalFlow</title>
+  <title>CapitalFlow Monitor</title>
   <style>
-    :root { --bg:#090d14; --panel:#111827; --line:#263244; --text:#edf2f7; --muted:#91a0b5; --green:#35d399; --red:#ff6b6b; }
-    * { box-sizing:border-box; }
-    body { margin:0; background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
-    header { height:64px; display:flex; align-items:center; justify-content:space-between; padding:0 28px; border-bottom:1px solid var(--line); }
-    .brand { font-size:20px; font-weight:700; letter-spacing:-.3px; } .brand span { color:var(--green); }
-    button { background:#172235; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:9px 12px; cursor:pointer; }
-    main { max-width:1500px; margin:auto; padding:24px 28px 40px; }
-    .status { color:var(--muted); font-size:13px; }
-    .grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; margin-top:16px; }
-    .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px; min-height:126px; }
-    .card h3 { margin:0 0 14px; color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.8px; }
-    .value { font-size:25px; font-weight:700; } .sub { margin-top:8px; color:var(--muted); font-size:13px; }
-    .positive { color:var(--green); } .negative { color:var(--red); }
-    table { width:100%; border-collapse:collapse; margin-top:16px; background:var(--panel); border:1px solid var(--line); }
-    th,td { text-align:left; padding:12px 14px; border-bottom:1px solid var(--line); font-size:13px; }
-    th { color:var(--muted); font-weight:600; }
-    @media(max-width:900px) { .grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    :root {
+      --bg:#080b10; --sidebar:#0d1118; --panel:#10151e; --panel2:#141b26;
+      --line:#202937; --text:#edf3f9; --muted:#8a98aa; --green:#43d6a3;
+      --red:#ff6b71; --blue:#4a9eff; --amber:#f6b84b;
+    }
+    *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:14px}
+    button{font:inherit}.shell{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:100vh}
+    aside{background:var(--sidebar);border-right:1px solid var(--line);padding:18px 12px}
+    .brand{height:46px;padding:8px 10px;font-size:18px;font-weight:750}.brand span{color:var(--green)}
+    .nav-label{padding:18px 10px 7px;color:#647188;font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+    .nav-item{width:100%;border:0;background:transparent;color:#abb7c7;text-align:left;border-radius:7px;padding:9px 10px;cursor:pointer}
+    .nav-item:hover,.nav-item.active{background:#182132;color:white}.nav-item.active{box-shadow:inset 2px 0 var(--green)}
+    main{min-width:0;padding:18px 22px 36px}.topbar{height:46px;display:flex;align-items:flex-start;justify-content:space-between}
+    .title h1{margin:0;font-size:20px}.title p{margin:5px 0 0;color:var(--muted);font-size:12px}
+    .actions{display:flex;align-items:center;gap:10px}.status{color:var(--muted);font-size:12px}
+    .primary{background:var(--green);border:0;color:#07110d;border-radius:7px;padding:9px 12px;font-weight:700;cursor:pointer}.primary:disabled{opacity:.5}
+    .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0}
+    .kpi,.panel{background:var(--panel);border:1px solid var(--line);border-radius:9px}
+    .kpi{padding:14px}.kpi-label{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.06em}.kpi-value{margin-top:9px;font-size:22px;font-weight:750}.kpi-change{margin-top:5px;font-size:12px;color:var(--muted)}
+    .positive{color:var(--green)!important}.negative{color:var(--red)!important}
+    .workspace{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(260px,.7fr);gap:10px}
+    .panel{overflow:hidden}.panel-head{height:48px;padding:12px 14px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between}
+    .panel-title{font-size:13px;font-weight:700}.panel-tools{display:flex;gap:6px}
+    .range{border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:6px;padding:5px 7px;font-size:11px;cursor:pointer}.range.active{color:white;background:#202a3a}
+    #chart{height:300px;width:100%;display:block}.chart-empty{height:300px;display:flex;align-items:center;justify-content:center;color:var(--muted)}
+    .hierarchy{height:300px;overflow:auto;padding:7px 10px}.tree-market{margin:7px 0}.tree-market summary{cursor:pointer;padding:6px;color:#c9d3df;font-weight:650}.tree-sector{padding:5px 8px 5px 22px;color:var(--muted);font-size:12px}
+    .tree-row{display:flex;justify-content:space-between;gap:8px;padding:4px 8px 4px 38px}.tree-row span:last-child{font-variant-numeric:tabular-nums}
+    .table-panel{margin-top:10px}.table-wrap{overflow:auto;max-height:430px}table{width:100%;border-collapse:collapse}th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th{position:sticky;top:0;background:#151c27;color:#8d9bb0;font-size:11px;text-transform:uppercase}th:nth-child(1),th:nth-child(2),td:nth-child(1),td:nth-child(2){text-align:left}
+    tr{cursor:pointer}tbody tr:hover{background:#151c27}.instrument{font-weight:700}.muted{color:var(--muted)}
+    .loading{opacity:.65}.spark{width:70px;height:24px}
+    @media(max-width:1100px){.shell{grid-template-columns:180px minmax(0,1fr)}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.workspace{grid-template-columns:1fr}}
+    @media(max-width:760px){.shell{grid-template-columns:1fr}aside{display:none}.kpis{grid-template-columns:1fr 1fr}main{padding:14px}}
   </style>
 </head>
 <body>
-  <header>
+<div class="shell">
+  <aside>
     <div class="brand">Capital<span>Flow</span></div>
-    <div style="display:flex;gap:12px;align-items:center">
-      <span id="status" class="status">No data loaded</span>
-      <button id="refresh">Update data</button>
-    </div>
-  </header>
+    <div class="nav-label">Markets</div>
+    <button class="nav-item active" data-filter="all">Overview</button>
+    <button class="nav-item" data-filter="equity">Equities</button>
+    <button class="nav-item" data-filter="equity_sector">Sectors</button>
+    <button class="nav-item" data-filter="crypto">Crypto</button>
+    <button class="nav-item" data-filter="commodity">Commodities</button>
+    <button class="nav-item" data-filter="currency">Currencies</button>
+    <button class="nav-item" data-filter="real_estate">Real Estate</button>
+    <div class="nav-label">View</div>
+    <button class="nav-item" data-filter="US">United States</button>
+    <button class="nav-item" data-filter="Germany">Germany</button>
+    <button class="nav-item" data-filter="China/Hong Kong">China / Hong Kong</button>
+  </aside>
   <main>
-    <div class="grid" id="cards"></div>
-    <table>
-      <thead><tr><th>Instrument</th><th>Type</th><th>Market</th><th>Price USD</th><th>Market value USD</th><th>Change 1d</th><th>Source</th></tr></thead>
-      <tbody id="rows"></tbody>
-    </table>
+    <div class="topbar">
+      <div class="title"><h1 id="pageTitle">Market Overview</h1><p id="subtitle">Cross-market snapshot</p></div>
+      <div class="actions"><span class="status" id="status">Connecting...</span><button class="primary" id="refresh">Update data</button></div>
+    </div>
+    <div class="kpis">
+      <div class="kpi"><div class="kpi-label">Tracked instruments</div><div class="kpi-value" id="kpiCount">-</div><div class="kpi-change" id="kpiTypes">-</div></div>
+      <div class="kpi"><div class="kpi-label">Crypto market value</div><div class="kpi-value" id="kpiCrypto">-</div><div class="kpi-change" id="kpiCryptoChange">-</div></div>
+      <div class="kpi"><div class="kpi-label">Average daily move</div><div class="kpi-value" id="kpiMove">-</div><div class="kpi-change">Latest observations</div></div>
+      <div class="kpi"><div class="kpi-label">Strongest instrument</div><div class="kpi-value" id="kpiStrong">-</div><div class="kpi-change" id="kpiStrongChange">-</div></div>
+    </div>
+    <div class="workspace">
+      <section class="panel">
+        <div class="panel-head"><div class="panel-title" id="chartTitle">Selected instrument</div><div class="panel-tools"><button class="range" data-days="7">7D</button><button class="range active" data-days="30">30D</button></div></div>
+        <svg id="chart" role="img" aria-label="Price history chart"></svg>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><div class="panel-title">Market hierarchy</div></div>
+        <div class="hierarchy" id="hierarchy">Loading...</div>
+      </section>
+    </div>
+    <section class="panel table-panel">
+      <div class="panel-head"><div class="panel-title">All instruments</div><div class="status" id="tableCount"></div></div>
+      <div class="table-wrap"><table><thead><tr><th>Instrument</th><th>Market</th><th>Sector</th><th>Price USD</th><th>Market value</th><th>Change 1D</th></tr></thead><tbody id="tableRows"></tbody></table></div>
+    </section>
   </main>
-  <script>
-    const money = n => n == null ? "-" : new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",notation:"compact",maximumFractionDigits:2}).format(n);
-    async function load() {
-      const health = await (await fetch("/api/health")).json();
-      document.querySelector("#status").textContent = health.latest ? `Latest observation: ${health.latest}` : "No data loaded";
-      const snapshot = await (await fetch("/api/snapshot")).json();
-      document.querySelector("#cards").innerHTML = snapshot.map(s => `
-        <div class="card"><h3>${s.market}</h3>
-          <div class="value">${money(s.market_value_usd)}</div>
-          <div class="sub ${s.average_change_1d == null ? "" : s.average_change_1d >= 0 ? "positive" : "negative"}">
-            ${s.average_change_1d == null ? "No daily change" : `${s.average_change_1d.toFixed(2)}% average 1d`}
-          </div>
-        </div>`).join("");
-      const observations = await (await fetch("/api/observations?limit=500")).json();
-      document.querySelector("#rows").innerHTML = observations.map(r => `
-        <tr><td>${r.instrument}</td><td>${r.asset_type}</td><td>${r.market}</td>
-        <td>${money(r.price_usd)}</td><td>${money(r.market_value_usd)}</td>
-        <td class="${r.price_change_1d == null ? "" : r.price_change_1d >= 0 ? "positive":"negative"}">${r.price_change_1d == null ? "-" : r.price_change_1d.toFixed(2)+"%"}</td>
-        <td>${r.source}</td></tr>`).join("");
+</div>
+<script>
+  const state={filter:"all",instrument:null,rows:[],hierarchy:{}};
+  const money=n=>n==null?"-":new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",notation:"compact",maximumFractionDigits:2}).format(n);
+  const fmtChange=n=>n==null?"-":`${n>=0?"+":""}${n.toFixed(2)}%`;
+  const label=v=>v.replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase());
+  async function load(){
+    document.body.classList.add("loading");
+    const [health,hierarchy,rows]=await Promise.all([
+      fetch("/api/health").then(r=>r.json()),
+      fetch("/api/hierarchy").then(r=>r.json()),
+      fetch("/api/observations?limit=5000").then(r=>r.json())
+    ]);
+    state.rows=rows; state.hierarchy=hierarchy;
+    document.querySelector("#status").textContent=health.latest?`Updated ${health.latest.slice(0,16).replace("T"," ")}`:"No data";
+    render();
+    document.body.classList.remove("loading");
+  }
+  function filteredRows(){
+    if(state.filter==="all")return state.rows;
+    if(["equity","equity_sector","crypto","commodity","currency","real_estate"].includes(state.filter))return state.rows.filter(r=>r.asset_type===state.filter);
+    return state.rows.filter(r=>r.market===state.filter);
+  }
+  function render(){
+    const rows=filteredRows();
+    document.querySelector("#kpiCount").textContent=rows.length.toLocaleString();
+    const types=[...new Set(rows.map(r=>r.asset_type))];document.querySelector("#kpiTypes").textContent=`${types.length} asset classes`;
+    const crypto=rows.filter(r=>r.asset_type==="crypto").reduce((sum,r)=>sum+(r.market_value_usd||0),0);
+    document.querySelector("#kpiCrypto").textContent=money(crypto);
+    const cryptoChanges=rows.filter(r=>r.asset_type==="crypto").map(r=>r.price_change_1d).filter(v=>v!=null);
+    const cryptoChange=cryptoChanges.length?cryptoChanges.reduce((a,b)=>a+b,0)/cryptoChanges.length:null;
+    document.querySelector("#kpiCryptoChange").textContent=fmtChange(cryptoChange);document.querySelector("#kpiCryptoChange").className=`kpi-change ${cryptoChange>=0?"positive":"negative"}`;
+    const moves=rows.map(r=>r.price_change_1d).filter(v=>v!=null);const average=moves.length?moves.reduce((a,b)=>a+b,0)/moves.length:null;
+    document.querySelector("#kpiMove").textContent=fmtChange(average);document.querySelector("#kpiMove").className=`kpi-value ${average>=0?"positive":"negative"}`;
+    const strongest=[...rows].filter(r=>r.price_change_1d!=null).sort((a,b)=>b.price_change_1d-a.price_change_1d)[0];
+    document.querySelector("#kpiStrong").textContent=strongest?.instrument||"-";
+    document.querySelector("#kpiStrongChange").textContent=strongest?fmtChange(strongest.price_change_1d):"-";
+    document.querySelector("#kpiStrongChange").className=`kpi-change ${strongest?.price_change_1d>=0?"positive":"negative"}`;
+    renderTable(rows);renderHierarchy();selectFirst(rows);
+  }
+  function renderTable(rows){
+    document.querySelector("#tableCount").textContent=`${rows.length} instruments`;
+    document.querySelector("#tableRows").innerHTML=rows.map(r=>`<tr data-instrument="${r.instrument}" data-type="${r.asset_type}" data-market="${r.market}"><td class="instrument">${r.instrument}</td><td>${r.market}</td><td class="muted">${r.sector||"General"}</td><td>${money(r.price_usd)}</td><td>${money(r.market_value_usd)}</td><td class="${r.price_change_1d==null?"":r.price_change_1d>=0?"positive":"negative"}">${fmtChange(r.price_change_1d)}</td></tr>`).join("");
+  }
+  function renderHierarchy(){
+    let html="";
+    for(const [type,markets] of Object.entries(state.hierarchy)){
+      html+=`<details open><summary>${label(type)}</summary>`;
+      for(const [market,sectors] of Object.entries(markets)){
+        html+=`<div class="tree-market"><details open><summary>${market}</summary>`;
+        for(const [sector,instruments] of Object.entries(sectors)){
+          html+=`<div class="tree-sector">${sector}</div>`;
+          for(const row of instruments)html+=`<div class="tree-row"><span>${row.instrument}</span><span class="${row.change_1d>=0?"positive":"negative"}">${fmtChange(row.change_1d)}</span></div>`;
+        }
+        html+="</details></div>";
+      }
+      html+="</details>";
     }
-    document.querySelector("#refresh").addEventListener("click", async () => {
-      document.querySelector("#refresh").disabled = true;
-      await fetch("/api/jobs/ingest",{method:"POST"});
-      document.querySelector("#refresh").disabled = false;
-      load();
-    });
-    load();
-  </script>
+    document.querySelector("#hierarchy").innerHTML=html||"No hierarchy data";
+  }
+  async function selectInstrument(row){
+    state.instrument=row;
+    document.querySelector("#chartTitle").textContent=`${row.instrument} · ${row.market}`;
+    const params=new URLSearchParams({instrument:row.instrument,days:document.querySelector(".range.active")?.dataset.days||30});
+    if(row.asset_type)params.set("asset_type",row.asset_type);
+    const history=await fetch("/api/history?"+params).then(r=>r.json());
+    drawChart(history,row.instrument);
+  }
+  function selectFirst(rows){
+    if(!rows.length)return;
+    const preferred=state.instrument&&rows.find(r=>r.instrument===state.instrument.instrument&&r.asset_type===state.instrument.asset_type);
+    selectInstrument(preferred||rows[0]);
+  }
+  function drawChart(history,name){
+    const svg=document.querySelector("#chart");svg.innerHTML="";
+    const values=history.map(r=>r.price_usd).filter(v=>v!=null);
+    if(values.length<2){
+      svg.setAttribute("viewBox","0 0 800 300");
+      svg.innerHTML='<text x="400" y="150" text-anchor="middle" fill="#8a98aa" font-size="13">Not enough historical observations</text>';
+      return;
+    }
+    const w=svg.clientWidth||800,h=300,p={l:52,r:16,t:18,b:32};
+    svg.setAttribute("viewBox",`0 0 ${w} ${h}`);
+    const min=Math.min(...values),max=Math.max(...values),range=max-min||1;
+    const x=i=>p.l+(i/(values.length-1))*(w-p.l-p.r),y=v=>p.t+(max-v)/range*(h-p.t-p.b);
+    const line=values.map((v,i)=>`${i?"L":"M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+    const area=`${line} L${x(values.length-1)},${h-p.b} L${x(0)},${h-p.b} Z`;
+    const positive=values.at(-1)>=values[0],color=positive?"#43d6a3":"#ff6b71";
+    let grid="";
+    for(let i=0;i<5;i++){const gy=p.t+i*(h-p.t-p.b)/4;const value=max-i*range/4;grid+=`<line x1="${p.l}" y1="${gy}" x2="${w-p.r}" y2="${gy}" stroke="#202937" stroke-width="1"/><text x="4" y="${gy+4}" fill="#7f8da1" font-size="10">${value>=1000?(value/1000).toFixed(1)+"k":value.toFixed(2)}</text>`}
+    svg.innerHTML=`${grid}<path d="${area}" fill="${color}" opacity=".08"/><path d="${line}" fill="none" stroke="${color}" stroke-width="2"/>`;
+  }
+  document.querySelectorAll(".nav-item").forEach(button=>button.addEventListener("click",()=>{
+    document.querySelectorAll(".nav-item").forEach(b=>b.classList.remove("active"));button.classList.add("active");
+    state.filter=button.dataset.filter;
+    document.querySelector("#pageTitle").textContent=button.textContent==="Overview"?"Market Overview":button.textContent;
+    document.querySelector("#subtitle").textContent="Cross-market snapshot";
+    state.instrument=null;render();
+  }));
+  document.querySelector("#tableRows").addEventListener("click",event=>{
+    const tr=event.target.closest("tr");if(!tr)return;
+    const row=state.rows.find(r=>r.instrument===tr.dataset.instrument&&r.asset_type===tr.dataset.type&&r.market===tr.dataset.market);
+    if(row)selectInstrument(row);
+  });
+  document.querySelectorAll(".range").forEach(button=>button.addEventListener("click",()=>{
+    document.querySelectorAll(".range").forEach(b=>b.classList.remove("active"));button.classList.add("active");
+    if(state.instrument)selectInstrument(state.instrument);
+  }));
+  document.querySelector("#refresh").addEventListener("click",async()=>{
+    const button=document.querySelector("#refresh");button.disabled=true;button.textContent="Updating...";
+    await fetch("/api/jobs/ingest",{method:"POST"});await load();
+    button.disabled=false;button.textContent="Update data";
+  });
+  load();
+</script>
 </body>
 </html>

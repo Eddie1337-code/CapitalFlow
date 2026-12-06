@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS observations (
     asset_type TEXT NOT NULL,
     market TEXT NOT NULL,
     instrument TEXT NOT NULL,
+    sector TEXT NOT NULL DEFAULT 'General',
     market_value_usd REAL,
     net_flow_usd REAL,
     price_usd REAL,
@@ -46,3 +47,6 @@ def connect() -> sqlite3.Connection:
 def initialize() -> None:
     with connect() as connection:
         connection.executescript(SCHEMA)
+        columns = {row["name"] for row in connection.execute("PRAGMA table_info(observations)").fetchall()}
+        if "sector" not in columns:
+            connection.execute("ALTER TABLE observations ADD COLUMN sector TEXT NOT NULL DEFAULT 'General'")

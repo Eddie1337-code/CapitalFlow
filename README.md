@@ -5,10 +5,13 @@ CapitalFlow is a cross-market monitoring prototype for tracking public market da
 ## Initial scope
 
 - Major US, German, European, Japanese and Chinese/Hong Kong equity indexes
-- Top crypto assets by market capitalization
-- Public index and cryptocurrency market data
-- Daily snapshots stored in SQLite
-- REST API for snapshots and ingestion status
+- US equity sectors
+- Top crypto assets by market capitalization with 30-day history
+- Gold, silver, crude oil, natural gas and copper
+- Major currencies and the US dollar index
+- US real-estate proxies
+- Professional market hierarchy, chart, KPI and instrument table dashboard
+- SQLite snapshots and REST API
 
 ## Run
 

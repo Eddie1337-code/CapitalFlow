@@ -2,7 +2,6 @@ import json
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
-from typing import Iterable
 
 
 USER_AGENT = "CapitalFlow/1.0"
@@ -32,6 +31,7 @@ def fetch_coingecko_markets(limit: int = 100):
             "asset_type": "crypto",
             "market": "global",
             "instrument": item["symbol"].upper(),
+            "category": item.get("categories", ["Crypto"])[0] if item.get("categories") else "Crypto",
             "market_value_usd": item.get("market_cap"),
             "net_flow_usd": None,
             "price_usd": item.get("current_price"),
@@ -41,21 +41,58 @@ def fetch_coingecko_markets(limit: int = 100):
         }
 
 
-INDEXES = {
-    "S&P 500": "^GSPC",
-    "Nasdaq 100": "^NDX",
-    "DAX": "^GDAXI",
-    "Euro STOXX 50": "^STOXX50E",
-    "Nikkei 225": "^N225",
-    "Hang Seng": "^HSI",
+EQUITY_MARKETS = {
+    "S&P 500": ("US", "^GSPC"),
+    "Nasdaq 100": ("US", "^NDX"),
+    "Dow Jones": ("US", "^DJI"),
+    "Russell 2000": ("US", "^RUT"),
+    "DAX": ("Germany", "^GDAXI"),
+    "Euro STOXX 50": ("Europe", "^STOXX50E"),
+    "Nikkei 225": ("Japan", "^N225"),
+    "Hang Seng": ("China/Hong Kong", "^HSI"),
+}
+
+SECTOR_ETFS = {
+    "Technology": ("US", "XLK"),
+    "Financials": ("US", "XLF"),
+    "Energy": ("US", "XLE"),
+    "Healthcare": ("US", "XLV"),
+    "Consumer Discretionary": ("US", "XLY"),
+    "Industrials": ("US", "XLI"),
+    "Consumer Staples": ("US", "XLP"),
+    "Real Estate": ("US", "XLRE"),
+    "Communication": ("US", "XLC"),
+    "Utilities": ("US", "XLU"),
+    "Materials": ("US", "XLB"),
+}
+
+COMMODITIES = {
+    "Gold": ("GC=F", "Metals"),
+    "Silver": ("SI=F", "Metals"),
+    "Crude Oil": ("CL=F", "Energy"),
+    "Natural Gas": ("NG=F", "Energy"),
+    "Copper": ("HG=F", "Industrial Metals"),
+}
+
+CURRENCIES = {
+    "EUR/USD": ("EURUSD=X", "EUR"),
+    "USD/JPY": ("USDJPY=X", "JPY"),
+    "USD/CNY": ("USDCNY=X", "CNY"),
+    "US Dollar Index": ("DX=F", "USD"),
+}
+
+REAL_ESTATE = {
+    "US REITs": ("VNQ", "US"),
+    "US Real Estate": ("IYR", "US"),
 }
 
 
-def fetch_yahoo_quote(symbol: str, instrument: str):
-    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(symbol, safe='')}?range=1d&interval=1d"
+def fetch_yahoo_quote(symbol: str, instrument: str, asset_type: str, market: str, sector: str = "General"):
+    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(symbol, safe='')}?range=1mo&interval=1d"
     data = get_json(url)["chart"]["result"][0]
     meta = data["meta"]
     quote = data["indicators"]["quote"][0]["close"]
+    timestamps = data["timestamp"]
     closes = [value for value in quote if value is not None]
     previous = meta.get("chartPreviousClose")
     price = meta.get("regularMarketPrice")
@@ -63,26 +100,108 @@ def fetch_yahoo_quote(symbol: str, instrument: str):
     if previous and price:
         change = ((price / previous) - 1) * 100
 
-    timestamp = datetime.now(timezone.utc).isoformat()
-    return {
-        "observed_at": timestamp,
-        "asset_type": "equity",
-        "market": "index",
-        "instrument": instrument,
-        "market_value_usd": None,
-        "net_flow_usd": None,
-        "price_usd": price,
-        "price_change_1d": change,
-        "source": "yahoo",
-        "quality": "market_data",
-    }
+    records = []
+    pairs = [(timestamps[index], value) for index, value in enumerate(quote) if value is not None]
+    for unix_timestamp, close in pairs:
+        observed = datetime.fromtimestamp(unix_timestamp, timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+        records.append({
+            "observed_at": observed,
+            "asset_type": asset_type,
+            "market": market,
+            "instrument": instrument,
+            "sector": sector,
+            "market_value_usd": None,
+            "net_flow_usd": None,
+            "price_usd": close,
+            "price_change_1d": None,
+            "source": "yahoo",
+            "quality": "market_data",
+        })
+    records[-1]["price_change_1d"] = change
+    return records
+
+
+def fetch_crypto_history(limit: int = 20):
+    records = []
+    params = urllib.parse.urlencode({
+        "vs_currency": "usd",
+        "order": "market_cap_desc",
+        "per_page": limit,
+        "page": 1,
+        "sparkline": "false",
+    })
+    coins = get_json(f"https://api.coingecko.com/api/v3/coins/markets?{params}")
+    for coin in coins:
+        try:
+            market_chart = get_json(
+                f"https://api.coingecko.com/api/v3/coins/{coin['id']}/market_chart?vs_currency=usd&days=30"
+            )
+        except Exception:
+            continue
+        prices = market_chart.get("prices", [])
+        caps = market_chart.get("market_caps", [])
+        cap_by_time = {int(round(item[0] / 86400000)): item[1] for item in caps}
+        previous = None
+        for timestamp_ms, price in prices:
+            day = int(round(timestamp_ms / 86400000))
+            observed = datetime.fromtimestamp(timestamp_ms / 1000, timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+            change = None
+            if previous:
+                change = ((price / previous) - 1) * 100
+            records.append({
+                "observed_at": observed,
+                "asset_type": "crypto",
+                "market": "global",
+                "instrument": coin["symbol"].upper(),
+                "sector": "Crypto",
+                "market_value_usd": cap_by_time.get(day),
+                "net_flow_usd": None,
+                "price_usd": price,
+                "price_change_1d": change,
+                "source": "coingecko",
+                "quality": "estimated",
+            })
+            previous = price
+    return records
 
 
 def fetch_public_markets() -> list[dict]:
     records = list(fetch_coingecko_markets())
-    for instrument, symbol in INDEXES.items():
+    for record in records:
+        record["sector"] = "Crypto"
+
+    for instrument, (market, symbol) in EQUITY_MARKETS.items():
         try:
-            records.append(fetch_yahoo_quote(symbol, instrument))
+            records.extend(fetch_yahoo_quote(symbol, instrument, "equity", market))
         except Exception as exc:
             print(f"Yahoo quote failed for {instrument}: {exc}")
+
+    for sector, (market, symbol) in SECTOR_ETFS.items():
+        try:
+            records.extend(fetch_yahoo_quote(symbol, sector, "equity_sector", market, sector))
+        except Exception as exc:
+            print(f"Yahoo quote failed for {sector}: {exc}")
+
+    for instrument, (symbol, sector) in COMMODITIES.items():
+        try:
+            records.extend(fetch_yahoo_quote(symbol, instrument, "commodity", "global", sector))
+        except Exception as exc:
+            print(f"Yahoo quote failed for {instrument}: {exc}")
+
+    for instrument, (symbol, sector) in CURRENCIES.items():
+        try:
+            records.extend(fetch_yahoo_quote(symbol, instrument, "currency", "fx", sector))
+        except Exception as exc:
+            print(f"Yahoo quote failed for {instrument}: {exc}")
+
+    for instrument, (symbol, market) in REAL_ESTATE.items():
+        try:
+            records.extend(fetch_yahoo_quote(symbol, instrument, "real_estate", market, "Real Estate"))
+        except Exception as exc:
+            print(f"Yahoo quote failed for {instrument}: {exc}")
+
+    try:
+        records.extend(fetch_crypto_history())
+    except Exception as exc:
+        print(f"Crypto history failed: {exc}")
     return records
