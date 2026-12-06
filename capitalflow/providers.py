@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 
 
 USER_AGENT = "CapitalFlow/1.0"
+STABLECOIN_SYMBOLS = {"USDT","USDC","USDS","DAI","FDUSD","USDE","TUSD","BUSD","USDD","PYUSD","BFUSD","EURC","USYC","USTB","USR","CUSD","USDX","USDP","GUSD","LUSD","SUSD","FRAX"}
 
 
 def get_json(url: str, timeout: int = 20):
@@ -13,7 +14,7 @@ def get_json(url: str, timeout: int = 20):
         return json.loads(response.read().decode("utf-8"))
 
 
-def fetch_coingecko_markets(limit: int = 20):
+def fetch_coingecko_markets(limit: int = 50):
     params = urllib.parse.urlencode({
         "vs_currency": "usd",
         "order": "market_cap_desc",
@@ -26,6 +27,8 @@ def fetch_coingecko_markets(limit: int = 20):
     timestamp = datetime.now(timezone.utc).isoformat()
 
     for item in data:
+        if item["symbol"].upper() in STABLECOIN_SYMBOLS:
+            continue
         yield {
             "observed_at": timestamp,
             "asset_type": "crypto",
@@ -50,6 +53,8 @@ EQUITY_MARKETS = {
     "Euro STOXX 50": ("Europe", "^STOXX50E"),
     "Nikkei 225": ("Japan", "^N225"),
     "Hang Seng": ("China/Hong Kong", "^HSI"),
+    "Shanghai Composite": ("China", "000001.SS"),
+    "CSI 300": ("China", "000300.SS"),
 }
 
 SECTOR_ETFS = {
@@ -82,7 +87,7 @@ REAL_ESTATE = {
 
 
 def fetch_yahoo_quote(symbol: str, instrument: str, asset_type: str, market: str, sector: str = "General"):
-    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(symbol, safe='')}?range=1mo&interval=1d"
+    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(symbol, safe='')}?range=5y&interval=1wk"
     data = get_json(url)["chart"]["result"][0]
     meta = data["meta"]
     quote = data["indicators"]["quote"][0]["close"]
@@ -122,7 +127,7 @@ def fetch_yahoo_quote(symbol: str, instrument: str, asset_type: str, market: str
     return records
 
 
-def fetch_crypto_history(limit: int = 20):
+def fetch_crypto_history(limit: int = 50):
     records = []
     params = urllib.parse.urlencode({
         "vs_currency": "usd",
@@ -133,9 +138,11 @@ def fetch_crypto_history(limit: int = 20):
     })
     coins = get_json(f"https://api.coingecko.com/api/v3/coins/markets?{params}")
     for coin in coins:
+        if coin["symbol"].upper() in STABLECOIN_SYMBOLS:
+            continue
         try:
             market_chart = get_json(
-                f"https://api.coingecko.com/api/v3/coins/{coin['id']}/market_chart?vs_currency=usd&days=30"
+                f"https://api.coingecko.com/api/v3/coins/{coin['id']}/market_chart?vs_currency=usd&days=1825"
             )
         except Exception:
             continue

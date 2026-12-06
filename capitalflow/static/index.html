@@ -31,6 +31,8 @@
     <div class="nav-label">Overview</div>
     <button class="nav-item active" data-market="overview">All Markets</button>
     <button class="nav-item" data-market="equity">Stock Markets</button>
+    <button class="nav-item" data-market="germany">German Stock Market</button>
+    <button class="nav-item" data-market="china">Chinese Stock Market</button>
     <button class="nav-item" data-market="equity_sector">US Stock Sectors</button>
     <button class="nav-item" data-market="crypto">Top 20 Cryptocurrencies</button>
     <button class="nav-item" data-market="commodity">Commodities</button>
@@ -39,13 +41,13 @@
   </aside>
   <main>
     <div class="topbar">
-      <div><h1 id="title">Market Overview</h1><p id="subtitle">Market value and 30-day development</p></div>
+      <div><h1 id="title">Market Overview</h1><p id="subtitle">Market value and 5-year development</p></div>
       <div class="actions"><span class="status" id="status">Loading...</span><button class="primary" id="refresh">Update data</button></div>
     </div>
     <div class="market-grid" id="marketGrid"></div>
     <div class="content-grid">
       <section class="panel">
-        <div class="panel-head"><div class="panel-title" id="chartTitle">Market development</div><div><button class="range" data-days="7">7D</button> <button class="range active" data-days="30">30D</button></div></div>
+        <div class="panel-head"><div class="panel-title" id="chartTitle">Market development</div><div><button class="range" data-days="365">1Y</button> <button class="range active" data-days="1825">5Y</button></div></div>
         <svg id="chart" role="img" aria-label="Market value history"></svg>
       </section>
       <section class="panel">
@@ -84,12 +86,14 @@
   }
   function marketRows(){
     if(state.market==="overview")return state.rows;
+    if(state.market==="germany")return state.rows.filter(r=>r.asset_type==="equity"&&r.market==="Germany");
+    if(state.market==="china")return state.rows.filter(r=>r.asset_type==="equity"&&["China","China/Hong Kong"].includes(r.market));
     return state.rows.filter(r=>r.asset_type===state.market);
   }
   function uniqueLatest(rows){
     const map=new Map();
     for(const r of rows){
-      const key=`${r.asset_type}|${r.market}|${r.instrument}`;
+      const key=`${r.asset_type}|${r.instrument}`;
       if(!map.has(key))map.set(key,r);
     }
     return [...map.values()];
@@ -97,7 +101,7 @@
   function renderMarket(){
     const allRows=uniqueLatest(marketRows());
     const marketLabel={
-      overview:"All Markets",equity:"Stock Markets",equity_sector:"US Stock Sectors",crypto:"Top 20 Cryptocurrencies",
+      overview:"All Markets",equity:"Stock Markets",germany:"German Stock Market",china:"Chinese Stock Market",equity_sector:"US Stock Sectors",crypto:"Top 20 Cryptocurrencies",
       commodity:"Commodities",currency:"Currencies",real_estate:"Real Estate"
     }[state.market]||state.market;
     document.querySelector("#title").textContent=state.market==="overview"?"Market Overview":marketLabel;
@@ -120,10 +124,8 @@
       </div>`).join("");
     renderOverview();
 
-    if(!state.instrument||!allRows.some(r=>r.instrument===state.instrument.instrument&&r.asset_type===state.instrument.asset_type)){
-      state.instrument=allRows[0]||null;
-    }
-    if(state.instrument)selectInstrument(state.instrument);
+    state.instrument=null;
+    loadMarketHistory();
   }
   function buildDrilldown(rows){
     if(state.market==="crypto")return [...rows].sort((a,b)=>(b.market_value_usd||0)-(a.market_value_usd||0)).slice(0,20);
@@ -132,6 +134,25 @@
       return uniqueLatest(rows).slice(0,20);
     }
     return rows.slice(0,20);
+  }
+  async function loadMarketHistory(){
+    if(state.market==="overview"){
+      document.querySelector("#chartTitle").textContent="Cryptocurrency market";
+      const history=await fetch("/api/market-history?asset_type=crypto&days="+(document.querySelector(".range.active")?.dataset.days||1825)).then(r=>r.json());
+      drawChart(history,"Cryptocurrency");
+      return;
+    }
+    const label={
+      equity:"Stock Markets",germany:"German Stock Market",china:"Chinese Stock Market",equity_sector:"US Stock Sectors",crypto:"Cryptocurrency",
+      commodity:"Commodities",currency:"Currencies",real_estate:"Real Estate"
+    }[state.market]||state.market;
+    document.querySelector("#chartTitle").textContent=label;
+    let url=`/api/market-history?asset_type=equity&days=${document.querySelector(".range.active")?.dataset.days||1825}`;
+    if(state.market==="germany")url+= "&market=Germany";
+    if(state.market==="china")url+= "&market=China";
+    if(!["germany","china","equity"].includes(state.market))url=`/api/market-history?asset_type=${encodeURIComponent(state.market)}&days=${document.querySelector(".range.active")?.dataset.days||1825}`;
+    const history=await fetch(url).then(r=>r.json());
+    drawChart(history,label);
   }
   function makeSpark(row){
     const history=state.rows
@@ -150,8 +171,8 @@
   async function selectInstrument(row){
     state.instrument=row;
     document.querySelector("#chartTitle").textContent=`${row.instrument} · ${row.market}`;
-    const days=document.querySelector(".range.active")?.dataset.days||30;
-    const params=new URLSearchParams({days,asset_type:row.asset_type,instrument:row.instrument,market:row.market});
+    const days=document.querySelector(".range.active")?.dataset.days||1825;
+    const params=new URLSearchParams({days,asset_type:row.asset_type,instrument:row.instrument});
     const history=await fetch("/api/history?"+params).then(r=>r.json());
     drawChart(history,row.instrument);
   }
@@ -187,22 +208,23 @@
   function selectMarket(market){
     state.market=market;state.instrument=null;
     document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.market===market));
-    document.querySelector("#subtitle").textContent=market==="overview"?"Market value and 30-day development":"Market split and 30-day development";
+    document.querySelector("#subtitle").textContent=market==="overview"?"Market value and 5-year development":"Market split and 5-year development";
     renderMarket();
   }
   document.querySelector("#drilldown").addEventListener("click",async e=>{
     const item=e.target.closest(".drill-item");if(!item)return;
-    const row=state.rows.find(r=>r.instrument===item.dataset.instrument&&r.asset_type===item.dataset.type&&r.market===item.dataset.market);
+    const row=state.rows.find(r=>r.instrument===item.dataset.instrument&&r.asset_type===item.dataset.type);
     if(row)await selectInstrument(row);
   });
   document.querySelector("#tableRows").addEventListener("click",async e=>{
     const tr=e.target.closest("tr");if(!tr)return;
-    const row=state.rows.find(r=>r.instrument===tr.dataset.instrument&&r.asset_type===tr.dataset.type&&r.market===tr.dataset.market);
+    const row=state.rows.find(r=>r.instrument===tr.dataset.instrument&&r.asset_type===tr.dataset.type);
     if(row)await selectInstrument(row);
   });
   document.querySelectorAll(".range").forEach(b=>b.addEventListener("click",()=>{
     document.querySelectorAll(".range").forEach(r=>r.classList.remove("active"));b.classList.add("active");
     if(state.instrument)selectInstrument(state.instrument);
+    else loadMarketHistory();
   }));
   document.querySelector("#refresh").addEventListener("click",async()=>{
     const b=document.querySelector("#refresh");b.disabled=true;b.textContent="Updating...";

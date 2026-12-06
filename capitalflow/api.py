@@ -6,6 +6,11 @@ from .database import initialize, connect
 from .metrics import build_snapshot
 from .providers import fetch_public_markets
 
+STABLECOIN_SYMBOLS = (
+    "USDT","USDC","USDS","DAI","FDUSD","USDE","TUSD","BUSD","USDD","PYUSD",
+    "BFUSD","EURC","USYC","USTB","USR","CUSD","USDX","USDP","GUSD","LUSD","SUSD","FRAX",
+)
+
 
 initialize()
 app = FastAPI(
@@ -72,29 +77,45 @@ def observations(
     clauses = []
     params = []
     if asset_type:
-        clauses.append("asset_type = ?")
+        clauses.append("o.asset_type = ?")
         params.append(asset_type)
+        if asset_type == "crypto":
+            placeholders = ",".join("?" for _ in STABLECOIN_SYMBOLS)
+            clauses.append(f"o.instrument NOT IN ({placeholders})")
+            params.extend(STABLECOIN_SYMBOLS)
     if market:
-        clauses.append("market = ?")
+        clauses.append("o.market = ?")
         params.append(market)
     where = " AND ".join(clauses)
     if where:
         where = "WHERE " + where
-    params.append(limit)
 
     with connect() as connection:
         rows = connection.execute(
             f"""
-            SELECT observed_at, asset_type, market, instrument, market_value_usd,
-                   net_flow_usd, price_usd, price_change_1d, source, quality, sector
-            FROM observations
+            SELECT o.observed_at, o.asset_type, o.market, o.instrument, o.market_value_usd,
+                   o.net_flow_usd, o.price_usd, o.price_change_1d, o.source, o.quality, o.sector
+            FROM observations o
+            JOIN (
+                SELECT asset_type, instrument, MAX(observed_at) AS observed_at
+                FROM observations
+                GROUP BY asset_type, instrument
+            ) latest
+              ON latest.asset_type=o.asset_type
+             AND latest.instrument=o.instrument
+             AND latest.observed_at=o.observed_at
             {where}
-            ORDER BY observed_at DESC
+            ORDER BY o.asset_type, o.market, o.instrument
             LIMIT ?
             """,
-            params,
+            params + [limit],
         ).fetchall()
-    return [dict(row) for row in rows]
+    result = []
+    for row in rows:
+        item = dict(row)
+        item["price_usd"] = item["market_value_usd"] or item["average_price"]
+        result.append(item)
+    return result
 
 
 @app.get("/api/snapshot")
@@ -109,19 +130,67 @@ def snapshot():
     return build_snapshot(rows)
 
 
+@app.get("/api/market-history")
+def market_history(
+    asset_type: str,
+    market: str | None = None,
+    days: int = Query(default=1825, ge=2, le=1825),
+):
+    with connect() as connection:
+        latest_time = connection.execute(
+            "SELECT MAX(observed_at) AS latest FROM observations"
+        ).fetchone()["latest"]
+        clauses = ["asset_type=?"]
+        params = [asset_type]
+        if asset_type == "crypto":
+            placeholders = ",".join("?" for _ in STABLECOIN_SYMBOLS)
+            clauses.append(f"instrument NOT IN ({placeholders})")
+            params.extend(STABLECOIN_SYMBOLS)
+        if market == "China":
+            clauses.append("(market=? OR market=?)")
+            params.extend(["China", "China/Hong Kong"])
+        elif market:
+            clauses.append("market=?")
+            params.append(market)
+        clauses.append("julianday(observed_at) >= julianday(?) - ?")
+        params.extend([latest_time, days])
+        rows = connection.execute(
+            f"""
+            SELECT substr(observed_at, 1, 10) AS date,
+                   SUM(market_value_usd) AS market_value_usd,
+                   AVG(price_usd) AS average_price
+            FROM observations
+            WHERE {" AND ".join(clauses)}
+            GROUP BY substr(observed_at, 1, 10)
+            ORDER BY date ASC
+            """,
+            params,
+        ).fetchall()
+    result = []
+    for row in rows:
+        item = dict(row)
+        item["price_usd"] = item["market_value_usd"] or item["average_price"]
+        result.append(item)
+    return result
+
+
 @app.get("/api/history")
 def history(
     asset_type: str | None = None,
     market: str | None = None,
     instrument: str | None = None,
-    days: int = Query(default=30, ge=2, le=365),
+    days: int = Query(default=1825, ge=2, le=1825),
 ):
     clauses = []
     params = []
     if asset_type:
         clauses.append("asset_type = ?")
         params.append(asset_type)
-    if market:
+        if asset_type == "crypto":
+            placeholders = ",".join("?" for _ in STABLECOIN_SYMBOLS)
+            clauses.append(f"instrument NOT IN ({placeholders})")
+            params.extend(STABLECOIN_SYMBOLS)
+    if market and not instrument:
         clauses.append("market = ?")
         params.append(market)
     if instrument:
@@ -162,6 +231,7 @@ def market_overview():
             SELECT instrument, market_value_usd, price_change_1d
             FROM observations
             WHERE asset_type='crypto'
+              AND instrument NOT IN ('USDT','USDC','USDS','DAI','FDUSD','USDE','TUSD','BUSD','USDD','PYUSD','BFUSD','EURC','USYC','USTB','USR','CUSD','USDX','USDP','GUSD','LUSD','SUSD','FRAX')
               AND observed_at=(SELECT MAX(observed_at) FROM observations WHERE asset_type='crypto')
             ORDER BY market_value_usd DESC
             LIMIT 20
@@ -240,10 +310,28 @@ def market_overview():
                 "id": "equity",
                 "label": "Stock Markets",
                 "value_usd": None,
-                "value_label": "Market index proxy",
+                "value_label": "Index points",
                 "change_1d": average(equity_rows, "price_change_1d"),
                 "count": len(equity_rows),
                 "description": "S&P 500, DAX and global indices",
+            },
+            {
+                "id": "germany",
+                "label": "German Stock Market",
+                "value_usd": None,
+                "value_label": "DAX index points",
+                "change_1d": None,
+                "count": 1,
+                "description": "DAX",
+            },
+            {
+                "id": "china",
+                "label": "Chinese Stock Market",
+                "value_usd": None,
+                "value_label": "Index points",
+                "change_1d": None,
+                "count": 3,
+                "description": "Shanghai, CSI 300, Hang Seng",
             },
             {
                 "id": "crypto",
