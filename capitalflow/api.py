@@ -148,26 +148,132 @@ def history(
     if instrument:
         clauses.append("instrument = ?")
         params.append(instrument)
-    where = " AND ".join(clauses)
-    if where:
-        where = "WHERE " + where
+    clauses.append("julianday(observed_at) >= julianday((SELECT MAX(observed_at) FROM observations)) - ?")
     params.append(days)
+    where = "WHERE " + " AND ".join(clauses)
 
     with connect() as connection:
         rows = connection.execute(
             f"""
-            SELECT substr(observed_at, 1, 10) AS date, instrument, asset_type,
-                   market, sector, AVG(price_usd) AS price_usd,
+            SELECT substr(observed_at, 1, 10) AS date,
+                   MAX(instrument) AS instrument,
+                   MAX(asset_type) AS asset_type,
+                   MAX(market) AS market,
+                   MAX(sector) AS sector,
+                   AVG(price_usd) AS price_usd,
                    AVG(market_value_usd) AS market_value_usd
             FROM observations
             {where}
             GROUP BY substr(observed_at, 1, 10), instrument
-            ORDER BY date DESC
-            LIMIT ?
+            ORDER BY date ASC
             """,
             params,
         ).fetchall()
-    return [dict(row) for row in reversed(rows)]
+    return [dict(row) for row in rows]
+
+
+@app.get("/api/overview")
+def market_overview():
+    with connect() as connection:
+        latest_time = connection.execute(
+            "SELECT MAX(observed_at) AS latest FROM observations"
+        ).fetchone()["latest"]
+        crypto_rows = connection.execute(
+            """
+            SELECT instrument, market_value_usd, price_change_1d
+            FROM observations
+            WHERE asset_type='crypto'
+              AND observed_at=(SELECT MAX(observed_at) FROM observations WHERE asset_type='crypto')
+            ORDER BY market_value_usd DESC
+            LIMIT 20
+            """,
+        ).fetchall()
+        sector_rows = connection.execute(
+            """
+            SELECT sector, price_usd, price_change_1d
+            FROM observations
+            WHERE asset_type='equity_sector'
+              AND sector IN ('Technology','Financials','Healthcare','Consumer Discretionary','Communication Services')
+              AND observed_at=(SELECT MAX(observed_at) FROM observations WHERE asset_type='equity_sector')
+            """
+        ).fetchall()
+        commodity_rows = connection.execute(
+            """
+            SELECT instrument, market_value_usd, price_change_1d
+            FROM observations
+            WHERE asset_type='commodity'
+              AND observed_at=(SELECT MAX(observed_at) FROM observations WHERE asset_type='commodity')
+            """
+        ).fetchall()
+        currency_rows = connection.execute(
+            """
+            SELECT instrument, price_change_1d
+            FROM observations
+            WHERE asset_type='currency'
+              AND observed_at=(SELECT MAX(observed_at) FROM observations WHERE asset_type='currency')
+            """
+        ).fetchall()
+        realestate_rows = connection.execute(
+            """
+            SELECT instrument, price_change_1d
+            FROM observations
+            WHERE asset_type='real_estate'
+              AND observed_at=(SELECT MAX(observed_at) FROM observations WHERE asset_type='real_estate')
+            """
+        ).fetchall()
+
+    def average(rows, key):
+        values = [row[key] for row in rows if row[key] is not None]
+        return sum(values) / len(values) if values else None
+
+    crypto_value = sum(row["market_value_usd"] or 0 for row in crypto_rows)
+    commodity_value = sum(row["market_value_usd"] or 0 for row in commodity_rows)
+
+    return {
+        "latest": latest_time,
+        "markets": [
+            {
+                "id": "crypto",
+                "label": "Cryptocurrency",
+                "value_usd": crypto_value,
+                "change_1d": average(crypto_rows, "price_change_1d"),
+                "count": len(crypto_rows),
+                "description": "Top 20 coins",
+            },
+            {
+                "id": "equity_sector",
+                "label": "US Stock Sectors",
+                "value_usd": None,
+                "change_1d": average(sector_rows, "price_change_1d"),
+                "count": len(sector_rows),
+                "description": "5 major sectors",
+            },
+            {
+                "id": "commodity",
+                "label": "Precious Metals",
+                "value_usd": commodity_value,
+                "change_1d": average(commodity_rows, "price_change_1d"),
+                "count": len(commodity_rows),
+                "description": "Gold, silver and other commodities",
+            },
+            {
+                "id": "currency",
+                "label": "Currencies",
+                "value_usd": None,
+                "change_1d": average(currency_rows, "price_change_1d"),
+                "count": len(currency_rows),
+                "description": "EUR, JPY, CNY and USD",
+            },
+            {
+                "id": "real_estate",
+                "label": "Real Estate",
+                "value_usd": None,
+                "change_1d": average(realestate_rows, "price_change_1d"),
+                "count": len(realestate_rows),
+                "description": "US REIT proxies",
+            },
+        ],
+    }
 
 
 @app.get("/api/hierarchy")

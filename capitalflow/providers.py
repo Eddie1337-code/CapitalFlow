@@ -13,7 +13,7 @@ def get_json(url: str, timeout: int = 20):
         return json.loads(response.read().decode("utf-8"))
 
 
-def fetch_coingecko_markets(limit: int = 100):
+def fetch_coingecko_markets(limit: int = 20):
     params = urllib.parse.urlencode({
         "vs_currency": "usd",
         "order": "market_cap_desc",
@@ -31,7 +31,7 @@ def fetch_coingecko_markets(limit: int = 100):
             "asset_type": "crypto",
             "market": "global",
             "instrument": item["symbol"].upper(),
-            "category": item.get("categories", ["Crypto"])[0] if item.get("categories") else "Crypto",
+            "sector": "Crypto",
             "market_value_usd": item.get("market_cap"),
             "net_flow_usd": None,
             "price_usd": item.get("current_price"),
@@ -55,15 +55,9 @@ EQUITY_MARKETS = {
 SECTOR_ETFS = {
     "Technology": ("US", "XLK"),
     "Financials": ("US", "XLF"),
-    "Energy": ("US", "XLE"),
     "Healthcare": ("US", "XLV"),
     "Consumer Discretionary": ("US", "XLY"),
-    "Industrials": ("US", "XLI"),
-    "Consumer Staples": ("US", "XLP"),
-    "Real Estate": ("US", "XLRE"),
-    "Communication": ("US", "XLC"),
-    "Utilities": ("US", "XLU"),
-    "Materials": ("US", "XLB"),
+    "Communication Services": ("US", "XLC"),
 }
 
 COMMODITIES = {
@@ -78,7 +72,7 @@ CURRENCIES = {
     "EUR/USD": ("EURUSD=X", "EUR"),
     "USD/JPY": ("USDJPY=X", "JPY"),
     "USD/CNY": ("USDCNY=X", "CNY"),
-    "US Dollar Index": ("DX=F", "USD"),
+    "US Dollar Index": ("DX-Y.NYB", "USD"),
 }
 
 REAL_ESTATE = {
@@ -104,13 +98,20 @@ def fetch_yahoo_quote(symbol: str, instrument: str, asset_type: str, market: str
     pairs = [(timestamps[index], value) for index, value in enumerate(quote) if value is not None]
     for unix_timestamp, close in pairs:
         observed = datetime.fromtimestamp(unix_timestamp, timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+        market_value = None
+        if instrument == "Gold":
+            ounces = 216000 * 1000 * 31.1034768
+            market_value = close * ounces
+        elif instrument == "Silver":
+            ounces = 1_740_000 * 1000 * 31.1034768
+            market_value = close * ounces
         records.append({
             "observed_at": observed,
             "asset_type": asset_type,
             "market": market,
             "instrument": instrument,
             "sector": sector,
-            "market_value_usd": None,
+            "market_value_usd": market_value,
             "net_flow_usd": None,
             "price_usd": close,
             "price_change_1d": None,

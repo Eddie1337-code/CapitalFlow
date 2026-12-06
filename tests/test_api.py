@@ -27,3 +27,15 @@ def test_dashboard():
     response = client.get("/")
     assert response.status_code == 200
     assert "CapitalFlow" in response.text
+
+
+def test_overview():
+    response = client.get("/api/overview")
+    assert response.status_code == 200
+    assert "markets" in response.json()
+
+
+def test_history():
+    response = client.get("/api/history?asset_type=crypto&instrument=BTC&days=30")
+    assert response.status_code == 200
+    assert isinstance(response.json(), list)
