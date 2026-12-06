@@ -197,12 +197,32 @@ def market_overview():
               AND observed_at=(SELECT MAX(observed_at) FROM observations WHERE asset_type='equity_sector')
             """
         ).fetchall()
+        equity_rows = connection.execute(
+            """
+            SELECT instrument, price_usd, price_change_1d
+            FROM observations
+            WHERE asset_type='equity'
+              AND instrument IN (
+                  'S&P 500','Nasdaq 100','Dow Jones','Russell 2000',
+                  'DAX','Euro STOXX 50','Nikkei 225','Hang Seng'
+              )
+              AND observed_at=(SELECT MAX(observed_at) FROM observations WHERE asset_type='equity')
+            """
+        ).fetchall()
         commodity_rows = connection.execute(
             """
-            SELECT instrument, market_value_usd, price_change_1d
-            FROM observations
-            WHERE asset_type='commodity'
-              AND observed_at=(SELECT MAX(observed_at) FROM observations WHERE asset_type='commodity')
+            SELECT c.instrument, c.price_usd, c.market_value_usd, c.price_change_1d
+            FROM observations c
+            JOIN (
+                SELECT instrument, MAX(observed_at) AS observed_at
+                FROM observations
+                WHERE asset_type='commodity'
+                GROUP BY instrument
+            ) latest
+              ON latest.instrument=c.instrument
+             AND latest.observed_at=c.observed_at
+            WHERE c.asset_type='commodity'
+              AND c.instrument IN ('Gold','Silver','Crude Oil','Natural Gas','Copper')
             """
         ).fetchall()
         currency_rows = connection.execute(
@@ -227,15 +247,30 @@ def market_overview():
         return sum(values) / len(values) if values else None
 
     crypto_value = sum(row["market_value_usd"] or 0 for row in crypto_rows)
-    commodity_value = sum(row["market_value_usd"] or 0 for row in commodity_rows)
+    commodity_value = 0
+    for row in commodity_rows:
+        if row["instrument"] == "Gold" and row["price_usd"]:
+            commodity_value += row["price_usd"] * 216000 * 1000 * 31.1034768
+        elif row["instrument"] == "Silver" and row["price_usd"]:
+            commodity_value += row["price_usd"] * 1740000 * 1000 * 31.1034768
 
     return {
         "latest": latest_time,
         "markets": [
             {
+                "id": "equity",
+                "label": "Stock Markets",
+                "value_usd": None,
+                "value_label": "Market index proxy",
+                "change_1d": average(equity_rows, "price_change_1d"),
+                "count": len(equity_rows),
+                "description": "S&P 500, DAX and global indices",
+            },
+            {
                 "id": "crypto",
                 "label": "Cryptocurrency",
                 "value_usd": crypto_value,
+                "value_label": "Top 20 market cap",
                 "change_1d": average(crypto_rows, "price_change_1d"),
                 "count": len(crypto_rows),
                 "description": "Top 20 coins",
@@ -244,6 +279,7 @@ def market_overview():
                 "id": "equity_sector",
                 "label": "US Stock Sectors",
                 "value_usd": None,
+                "value_label": "Sector ETF proxy",
                 "change_1d": average(sector_rows, "price_change_1d"),
                 "count": len(sector_rows),
                 "description": "5 major sectors",
@@ -252,6 +288,7 @@ def market_overview():
                 "id": "commodity",
                 "label": "Precious Metals",
                 "value_usd": commodity_value,
+                "value_label": "Estimated",
                 "change_1d": average(commodity_rows, "price_change_1d"),
                 "count": len(commodity_rows),
                 "description": "Gold, silver and other commodities",
@@ -259,7 +296,8 @@ def market_overview():
             {
                 "id": "currency",
                 "label": "Currencies",
-                "value_usd": None,
+                "value_usd": 7_500_000_000_000,
+                "value_label": "Daily FX turnover",
                 "change_1d": average(currency_rows, "price_change_1d"),
                 "count": len(currency_rows),
                 "description": "EUR, JPY, CNY and USD",
@@ -267,7 +305,8 @@ def market_overview():
             {
                 "id": "real_estate",
                 "label": "Real Estate",
-                "value_usd": None,
+                "value_usd": 4_000_000_000_000,
+                "value_label": "US REIT proxy",
                 "change_1d": average(realestate_rows, "price_change_1d"),
                 "count": len(realestate_rows),
                 "description": "US REIT proxies",

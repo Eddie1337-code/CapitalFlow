@@ -29,6 +29,7 @@
     <div class="brand">Capital<span>Flow</span></div>
     <div class="nav-label">Overview</div>
     <button class="nav-item active" data-market="overview">All Markets</button>
+    <button class="nav-item" data-market="equity">Stock Markets</button>
     <button class="nav-item" data-market="equity_sector">US Stock Sectors</button>
     <button class="nav-item" data-market="crypto">Top 20 Cryptocurrencies</button>
     <button class="nav-item" data-market="commodity">Commodities</button>
@@ -76,7 +77,7 @@
     document.querySelector("#marketGrid").innerHTML=state.overview.markets.map(m=>`
       <article class="market-card ${state.market===m.id?"active":""}" data-market="${m.id}">
         <h2>${m.label}</h2>
-        <div class="market-value">${m.value_usd==null?"Market Proxy":money(m.value_usd)}</div>
+        <div class="market-value">${m.value_usd==null?(m.value_label||"Proxy"):money(m.value_usd)}</div>
         <div class="market-meta">${m.description} · <span class="${m.change_1d>=0?"positive":"negative"}">${pct(m.change_1d)}</span></div>
       </article>`).join("");
   }
@@ -95,7 +96,7 @@
   function renderMarket(){
     const allRows=uniqueLatest(marketRows());
     const marketLabel={
-      overview:"All Markets",equity_sector:"US Stock Sectors",crypto:"Top 20 Cryptocurrencies",
+      overview:"All Markets",equity:"Stock Markets",equity_sector:"US Stock Sectors",crypto:"Top 20 Cryptocurrencies",
       commodity:"Commodities",currency:"Currencies",real_estate:"Real Estate"
     }[state.market]||state.market;
     document.querySelector("#title").textContent=state.market==="overview"?"Market Overview":marketLabel;
@@ -109,7 +110,7 @@
       </tr>`).join("");
 
     const drill=buildDrilldown(allRows);
-    document.querySelector("#drillTitle").textContent=state.market==="equity_sector"?"5 Major Stock Sectors":state.market==="crypto"?"Top 20 Coins":"Market Split";
+    document.querySelector("#drillTitle").textContent=state.market==="equity"?"Major Stock Markets":state.market==="equity_sector"?"5 Major Stock Sectors":state.market==="crypto"?"Top 20 Coins":"Market Split";
     document.querySelector("#drilldown").innerHTML=drill.map(r=>`
       <div class="drill-item" data-instrument="${r.instrument}" data-type="${r.asset_type}" data-market="${r.market}">
         <div><div class="drill-name">${r.instrument}</div><div class="drill-sub">${r.market}</div></div>
