@@ -1,0 +1,1 @@
+"""CapitalFlow market rotation monitor."""

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CapitalFlow</title>
+  <style>
+    :root { --bg:#090d14; --panel:#111827; --line:#263244; --text:#edf2f7; --muted:#91a0b5; --green:#35d399; --red:#ff6b6b; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+    header { height:64px; display:flex; align-items:center; justify-content:space-between; padding:0 28px; border-bottom:1px solid var(--line); }
+    .brand { font-size:20px; font-weight:700; letter-spacing:-.3px; } .brand span { color:var(--green); }
+    button { background:#172235; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:9px 12px; cursor:pointer; }
+    main { max-width:1500px; margin:auto; padding:24px 28px 40px; }
+    .status { color:var(--muted); font-size:13px; }
+    .grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; margin-top:16px; }
+    .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px; min-height:126px; }
+    .card h3 { margin:0 0 14px; color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.8px; }
+    .value { font-size:25px; font-weight:700; } .sub { margin-top:8px; color:var(--muted); font-size:13px; }
+    .positive { color:var(--green); } .negative { color:var(--red); }
+    table { width:100%; border-collapse:collapse; margin-top:16px; background:var(--panel); border:1px solid var(--line); }
+    th,td { text-align:left; padding:12px 14px; border-bottom:1px solid var(--line); font-size:13px; }
+    th { color:var(--muted); font-weight:600; }
+    @media(max-width:900px) { .grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">Capital<span>Flow</span></div>
+    <div style="display:flex;gap:12px;align-items:center">
+      <span id="status" class="status">No data loaded</span>
+      <button id="refresh">Update data</button>
+    </div>
+  </header>
+  <main>
+    <div class="grid" id="cards"></div>
+    <table>
+      <thead><tr><th>Instrument</th><th>Type</th><th>Market</th><th>Price USD</th><th>Market value USD</th><th>Change 1d</th><th>Source</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </main>
+  <script>
+    const money = n => n == null ? "-" : new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",notation:"compact",maximumFractionDigits:2}).format(n);
+    async function load() {
+      const health = await (await fetch("/api/health")).json();
+      document.querySelector("#status").textContent = health.latest ? `Latest observation: ${health.latest}` : "No data loaded";
+      const snapshot = await (await fetch("/api/snapshot")).json();
+      document.querySelector("#cards").innerHTML = snapshot.map(s => `
+        <div class="card"><h3>${s.market}</h3>
+          <div class="value">${money(s.market_value_usd)}</div>
+          <div class="sub ${s.average_change_1d == null ? "" : s.average_change_1d >= 0 ? "positive" : "negative"}">
+            ${s.average_change_1d == null ? "No daily change" : `${s.average_change_1d.toFixed(2)}% average 1d`}
+          </div>
+        </div>`).join("");
+      const observations = await (await fetch("/api/observations?limit=500")).json();
+      document.querySelector("#rows").innerHTML = observations.map(r => `
+        <tr><td>${r.instrument}</td><td>${r.asset_type}</td><td>${r.market}</td>
+        <td>${money(r.price_usd)}</td><td>${money(r.market_value_usd)}</td>
+        <td class="${r.price_change_1d == null ? "" : r.price_change_1d >= 0 ? "positive":"negative"}">${r.price_change_1d == null ? "-" : r.price_change_1d.toFixed(2)+"%"}</td>
+        <td>${r.source}</td></tr>`).join("");
+    }
+    document.querySelector("#refresh").addEventListener("click", async () => {
+      document.querySelector("#refresh").disabled = true;
+      await fetch("/api/jobs/ingest",{method:"POST"});
+      document.querySelector("#refresh").disabled = false;
+      load();
+    });
+    load();
+  </script>
+</body>
+</html>
